@@ -1,0 +1,1073 @@
+diff --git a/client/local/local.go b/client/local/local.go
+index a8c478a72..ff2d81480 100644
+--- a/client/local/local.go
++++ b/client/local/local.go
+@@ -47,6 +47,7 @@
+ 	"tailscale.com/safesocket"
+ 	"tailscale.com/syncs"
+ 	"tailscale.com/tailcfg"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/types/appctype"
+ 	"tailscale.com/types/dnstype"
+ 	"tailscale.com/types/key"
+@@ -223,7 +224,7 @@ func (e *AccessDeniedError) Unwrap() error { return e.err }
+ 
+ // IsAccessDeniedError reports whether err is or wraps an AccessDeniedError.
+ func IsAccessDeniedError(err error) bool {
+-	_, ok := errors.AsType[*AccessDeniedError](err)
++	_, ok := go124compat.AsType[*AccessDeniedError](err)
+ 	return ok
+ }
+ 
+@@ -241,7 +242,7 @@ func (e *PreconditionsFailedError) Unwrap() error { return e.err }
+ 
+ // IsPreconditionsFailedError reports whether err is or wraps an PreconditionsFailedError.
+ func IsPreconditionsFailedError(err error) bool {
+-	_, ok := errors.AsType[*PreconditionsFailedError](err)
++	_, ok := go124compat.AsType[*PreconditionsFailedError](err)
+ 	return ok
+ }
+ 
+diff --git a/cmd/tailscale/cli/cli.go b/cmd/tailscale/cli/cli.go
+index 2f9243013..51a135c50 100644
+--- a/cmd/tailscale/cli/cli.go
++++ b/cmd/tailscale/cli/cli.go
+@@ -27,6 +27,7 @@
+ 	"tailscale.com/envknob"
+ 	"tailscale.com/feature"
+ 	"tailscale.com/paths"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/util/slicesx"
+ 	"tailscale.com/util/testenv"
+ 	"tailscale.com/version/distro"
+@@ -125,7 +126,7 @@ func RunWithContext(ctx context.Context, args []string) (err error) {
+ 		if errors.Is(err, flag.ErrHelp) {
+ 			return nil
+ 		}
+-		if noexec, ok := errors.AsType[ffcli.NoExecError](err); ok {
++		if noexec, ok := go124compat.AsType[ffcli.NoExecError](err); ok {
+ 			// When the user enters an unknown subcommand, ffcli tries to run
+ 			// the closest valid parent subcommand with everything else as args,
+ 			// returning NoExecError if it doesn't have an Exec function.
+diff --git a/cmd/tailscale/cli/debug.go b/cmd/tailscale/cli/debug.go
+index 5dc503b26..8cb9a7a05 100644
+--- a/cmd/tailscale/cli/debug.go
++++ b/cmd/tailscale/cli/debug.go
+@@ -1281,7 +1281,7 @@ func checkLargeClientHello(ctx context.Context, host, connectIP string) {
+ 			continue
+ 		}
+ 		r.ok = true
+-		r.group = conn.(*tls.Conn).ConnectionState().CurveID.String()
++		r.group = "unreported by Go 1.24"
+ 		conn.Close()
+ 		log.Printf("TLS check: ok in %.3fs (key exchange group: %s)", r.elapsed.Seconds(), r.group)
+ 	}
+diff --git a/cmd/tailscale/cli/set.go b/cmd/tailscale/cli/set.go
+index ff2458baa..99cb9cf5e 100644
+--- a/cmd/tailscale/cli/set.go
++++ b/cmd/tailscale/cli/set.go
+@@ -5,7 +5,6 @@
+ 
+ import (
+ 	"context"
+-	"errors"
+ 	"flag"
+ 	"fmt"
+ 	"net/netip"
+@@ -22,8 +21,10 @@
+ 	"tailscale.com/net/netutil"
+ 	"tailscale.com/net/tsaddr"
+ 	"tailscale.com/safesocket"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/tsconst"
+ 	"tailscale.com/types/opt"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/set"
+ 	"tailscale.com/version"
+@@ -188,7 +189,7 @@ func runSet(ctx context.Context, args []string) (retErr error) {
+ 			maskedPrefs.AutoExitNode = expr
+ 			maskedPrefs.AutoExitNodeSet = true
+ 		} else if err := maskedPrefs.Prefs.SetExitNodeIP(setArgs.exitNodeIP, st); err != nil {
+-			if _, ok := errors.AsType[ipn.ExitNodeLocalIPError](err); ok {
++			if _, ok := go124compat.AsType[ipn.ExitNodeLocalIPError](err); ok {
+ 				return fmt.Errorf("%w; did you mean --advertise-exit-node?", err)
+ 			}
+ 			return err
+@@ -250,7 +251,7 @@ func runSet(ctx context.Context, args []string) (retErr error) {
+ 		if err != nil {
+ 			return fmt.Errorf("failed to set relay server port: %v", err)
+ 		}
+-		maskedPrefs.Prefs.RelayServerPort = new(uint16(uport))
++		maskedPrefs.Prefs.RelayServerPort = ptr.To(uint16(uport))
+ 	}
+ 
+ 	if setArgs.relayServerStaticEndpoints != "" {
+diff --git a/cmd/tailscale/cli/up.go b/cmd/tailscale/cli/up.go
+index 9efd0e460..13b419bde 100644
+--- a/cmd/tailscale/cli/up.go
++++ b/cmd/tailscale/cli/up.go
+@@ -35,6 +35,7 @@
+ 	"tailscale.com/net/tsaddr"
+ 	"tailscale.com/safesocket"
+ 	"tailscale.com/tailcfg"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/preftype"
+ 	"tailscale.com/types/views"
+@@ -344,7 +345,7 @@ func prefsFromUpArgs(upArgs upArgsT, warnf logger.Logf, st *ipnstate.Status, goo
+ 		if expr, useAutoExitNode := ipn.ParseAutoExitNodeString(upArgs.exitNodeIP); useAutoExitNode {
+ 			prefs.AutoExitNode = expr
+ 		} else if err := prefs.SetExitNodeIP(upArgs.exitNodeIP, st); err != nil {
+-			if _, ok := errors.AsType[ipn.ExitNodeLocalIPError](err); ok {
++			if _, ok := go124compat.AsType[ipn.ExitNodeLocalIPError](err); ok {
+ 				return nil, fmt.Errorf("%w; did you mean --advertise-exit-node?", err)
+ 			}
+ 			return nil, err
+diff --git a/control/controlclient/auto.go b/control/controlclient/auto.go
+index 8f4172414..e3c4e9efa 100644
+--- a/control/controlclient/auto.go
++++ b/control/controlclient/auto.go
+@@ -14,6 +14,7 @@
+ 
+ 	"tailscale.com/net/sockstats"
+ 	"tailscale.com/tailcfg"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/tstime"
+ 	"tailscale.com/types/key"
+ 	"tailscale.com/types/logger"
+@@ -94,7 +95,7 @@ func (c *Auto) updateRoutine() {
+ 			if ctx.Err() == nil {
+ 				c.direct.logf("lite map update error after %v: %v", d, err)
+ 			}
+-			if rle, rateLimited := errors.AsType[*rateLimitError](err); rateLimited {
++			if rle, rateLimited := go124compat.AsType[*rateLimitError](err); rateLimited {
+ 				c.waitRetryAfter(ctx, "updateRoutine", rle)
+ 			} else {
+ 				bo.BackOff(ctx, err)
+@@ -366,7 +367,7 @@ func (c *Auto) authRoutine() {
+ 		if err != nil {
+ 			c.direct.health.SetAuthRoutineInError(err)
+ 			report(err, f)
+-			if rle, ok := errors.AsType[*rateLimitError](err); ok {
++			if rle, ok := go124compat.AsType[*rateLimitError](err); ok {
+ 				c.waitRetryAfter(ctx, "authRoutine", rle)
+ 			} else {
+ 				bo.BackOff(ctx, err)
+@@ -630,7 +631,7 @@ func (c *Auto) mapRoutine() {
+ 		paused := c.paused
+ 		c.mu.Unlock()
+ 
+-		rle, rateLimited := errors.AsType[*rateLimitError](err)
++		rle, rateLimited := go124compat.AsType[*rateLimitError](err)
+ 
+ 		if paused {
+ 			mrs.bo.Reset()
+diff --git a/control/controlclient/direct.go b/control/controlclient/direct.go
+index a6ef105a5..175bedd25 100644
+--- a/control/controlclient/direct.go
++++ b/control/controlclient/direct.go
+@@ -56,6 +56,7 @@
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/netmap"
+ 	"tailscale.com/types/persist"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/tkatype"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/clientmetric"
+@@ -444,7 +445,7 @@ func (c *Direct) SetHostinfo(hi *tailcfg.Hostinfo) bool {
+ 	if hi == nil {
+ 		panic("nil Hostinfo")
+ 	}
+-	hi = new(*hi)
++	hi = ptr.To(*hi)
+ 	hi.NetInfo = nil
+ 	c.mu.Lock()
+ 	defer c.mu.Unlock()
+diff --git a/control/controlclient/map.go b/control/controlclient/map.go
+index 686cad649..0d4cefd5e 100644
+--- a/control/controlclient/map.go
++++ b/control/controlclient/map.go
+@@ -31,6 +31,7 @@
+ 	"tailscale.com/types/key"
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/netmap"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/clientmetric"
+ 	"tailscale.com/util/mak"
+@@ -600,7 +601,7 @@ func (ms *mapSession) updatePeersStateFromResponse(resp *tailcfg.MapResponse) (s
+ 		if vp, ok := ms.peers[nodeID]; ok {
+ 			mut := vp.AsStruct()
+ 			if seen {
+-				mut.LastSeen = new(clock.Now())
++				mut.LastSeen = ptr.To(clock.Now())
+ 			} else {
+ 				mut.LastSeen = nil
+ 			}
+@@ -612,7 +613,7 @@ func (ms *mapSession) updatePeersStateFromResponse(resp *tailcfg.MapResponse) (s
+ 	for nodeID, online := range resp.OnlineChange {
+ 		if vp, ok := ms.peers[nodeID]; ok {
+ 			mut := vp.AsStruct()
+-			mut.Online = new(online)
++			mut.Online = ptr.To(online)
+ 			ms.peers[nodeID] = mut.View()
+ 			stats.changed++
+ 		}
+@@ -646,11 +647,11 @@ func (ms *mapSession) updatePeersStateFromResponse(resp *tailcfg.MapResponse) (s
+ 			patchDiscoKey.Add(1)
+ 		}
+ 		if v := pc.Online; v != nil {
+-			mut.Online = new(*v)
++			mut.Online = ptr.To(*v)
+ 			patchOnline.Add(1)
+ 		}
+ 		if v := pc.LastSeen; v != nil {
+-			mut.LastSeen = new(*v)
++			mut.LastSeen = ptr.To(*v)
+ 			patchLastSeen.Add(1)
+ 		}
+ 		if v := pc.KeyExpiry; v != nil {
+@@ -727,7 +728,8 @@ func (ms *mapSession) patchifyPeersChanged(resp *tailcfg.MapResponse) {
+ func getNodeFields() []string {
+ 	rt := reflect.TypeFor[tailcfg.Node]()
+ 	ret := make([]string, 0, rt.NumField())
+-	for f := range rt.Fields() {
++	for i := 0; i < rt.NumField(); i++ {
++		f := rt.Field(i)
+ 		ret = append(ret, f.Name)
+ 	}
+ 	return ret
+@@ -807,11 +809,11 @@ func peerChangeDiff(was tailcfg.NodeView, n *tailcfg.Node, onFalse func(string))
+ 			}
+ 		case "Key":
+ 			if was.Key() != n.Key {
+-				pc().Key = new(n.Key)
++				pc().Key = ptr.To(n.Key)
+ 			}
+ 		case "KeyExpiry":
+ 			if !was.KeyExpiry().Equal(n.KeyExpiry) {
+-				pc().KeyExpiry = new(n.KeyExpiry)
++				pc().KeyExpiry = ptr.To(n.KeyExpiry)
+ 			}
+ 		case "KeySignature":
+ 			if !was.KeySignature().Equal(n.KeySignature) {
+@@ -824,7 +826,7 @@ func peerChangeDiff(was tailcfg.NodeView, n *tailcfg.Node, onFalse func(string))
+ 			}
+ 		case "DiscoKey":
+ 			if was.DiscoKey() != n.DiscoKey {
+-				pc().DiscoKey = new(n.DiscoKey)
++				pc().DiscoKey = ptr.To(n.DiscoKey)
+ 			}
+ 		case "Addresses":
+ 			if !views.SliceEqual(was.Addresses(), views.SliceOf(n.Addresses)) {
+@@ -900,11 +902,11 @@ func peerChangeDiff(was tailcfg.NodeView, n *tailcfg.Node, onFalse func(string))
+ 			}
+ 		case "Online":
+ 			if wasOnline, ok := was.Online().GetOk(); ok && n.Online != nil && *n.Online != wasOnline {
+-				pc().Online = new(*n.Online)
++				pc().Online = ptr.To(*n.Online)
+ 			}
+ 		case "LastSeen":
+ 			if wasSeen, ok := was.LastSeen().GetOk(); ok && n.LastSeen != nil && !wasSeen.Equal(*n.LastSeen) {
+-				pc().LastSeen = new(*n.LastSeen)
++				pc().LastSeen = ptr.To(*n.LastSeen)
+ 			}
+ 		case "MachineAuthorized":
+ 			if was.MachineAuthorized() != n.MachineAuthorized {
+diff --git a/control/controlknobs/controlknobs.go b/control/controlknobs/controlknobs.go
+index 6069d400b..c8026fcd8 100644
+--- a/control/controlknobs/controlknobs.go
++++ b/control/controlknobs/controlknobs.go
+@@ -230,7 +230,8 @@ func (k *Knobs) AsDebugJSON() map[string]any {
+ 	}
+ 	ret := map[string]any{}
+ 	rv := reflect.ValueOf(k).Elem() // of *k
+-	for sf, fv := range rv.Fields() {
++	for i := 0; i < rv.NumField(); i++ {
++		sf, fv := rv.Type().Field(i), rv.Field(i)
+ 		switch v := fv.Addr().Interface().(type) {
+ 		case *atomic.Bool:
+ 			ret[sf.Name] = v.Load()
+diff --git a/hostinfo/hostinfo.go b/hostinfo/hostinfo.go
+index 4fc5aeb59..df6ae5c52 100644
+--- a/hostinfo/hostinfo.go
++++ b/hostinfo/hostinfo.go
+@@ -24,6 +24,7 @@
+ 	"tailscale.com/tailcfg"
+ 	"tailscale.com/types/lazy"
+ 	"tailscale.com/types/opt"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/util/cloudenv"
+ 	"tailscale.com/util/dnsname"
+ 	"tailscale.com/util/lineiter"
+@@ -94,8 +95,8 @@ func condCall[T any](fn func() T) T {
+ }
+ 
+ var (
+-	lazyInContainer = &lazyAtomicValue[opt.Bool]{f: new(inContainer)}
+-	lazyGoArchVar   = &lazyAtomicValue[string]{f: new(goArchVar)}
++	lazyInContainer = &lazyAtomicValue[opt.Bool]{f: ptr.To(inContainer)}
++	lazyGoArchVar   = &lazyAtomicValue[string]{f: ptr.To(goArchVar)}
+ )
+ 
+ type lazyAtomicValue[T any] struct {
+diff --git a/hostinfo/hostinfo_darwin.go b/hostinfo/hostinfo_darwin.go
+index 338ab9792..ccac6b3d3 100644
+--- a/hostinfo/hostinfo_darwin.go
++++ b/hostinfo/hostinfo_darwin.go
+@@ -10,6 +10,8 @@
+ 	"path/filepath"
+ 
+ 	"golang.org/x/sys/unix"
++
++	"tailscale.com/types/ptr"
+ )
+ 
+ func init() {
+@@ -18,7 +20,7 @@ func init() {
+ }
+ 
+ var (
+-	lazyOSVersion = &lazyAtomicValue[string]{f: new(osVersionDarwin)}
++	lazyOSVersion = &lazyAtomicValue[string]{f: ptr.To(osVersionDarwin)}
+ )
+ 
+ func packageTypeDarwin() string {
+diff --git a/hostinfo/hostinfo_uname.go b/hostinfo/hostinfo_uname.go
+index 0185da49d..e2b7f7c46 100644
+--- a/hostinfo/hostinfo_uname.go
++++ b/hostinfo/hostinfo_uname.go
+@@ -9,13 +9,15 @@
+ 	"runtime"
+ 
+ 	"golang.org/x/sys/unix"
++
++	"tailscale.com/types/ptr"
+ )
+ 
+ func init() {
+ 	unameMachine = lazyUnameMachine.Get
+ }
+ 
+-var lazyUnameMachine = &lazyAtomicValue[string]{f: new(unameMachineUnix)}
++var lazyUnameMachine = &lazyAtomicValue[string]{f: ptr.To(unameMachineUnix)}
+ 
+ func unameMachineUnix() string {
+ 	switch runtime.GOOS {
+diff --git a/ipn/ipn_clone.go b/ipn/ipn_clone.go
+index 2ea583032..bc30a06f1 100644
+--- a/ipn/ipn_clone.go
++++ b/ipn/ipn_clone.go
+@@ -16,6 +16,7 @@
+ 	"tailscale.com/types/opt"
+ 	"tailscale.com/types/persist"
+ 	"tailscale.com/types/preftype"
++	"tailscale.com/types/ptr"
+ )
+ 
+ // Clone makes a deep copy of LoginProfile.
+@@ -65,7 +66,7 @@ func (src *Prefs) Clone() *Prefs {
+ 		}
+ 	}
+ 	if dst.RelayServerPort != nil {
+-		dst.RelayServerPort = new(*src.RelayServerPort)
++		dst.RelayServerPort = ptr.To(*src.RelayServerPort)
+ 	}
+ 	dst.RelayServerStaticEndpoints = append(src.RelayServerStaticEndpoints[:0:0], src.RelayServerStaticEndpoints...)
+ 	dst.Persist = src.Persist.Clone()
+@@ -126,7 +127,7 @@ func (src *ServeConfig) Clone() *ServeConfig {
+ 			if v == nil {
+ 				dst.TCP[k] = nil
+ 			} else {
+-				dst.TCP[k] = new(*v)
++				dst.TCP[k] = ptr.To(*v)
+ 			}
+ 		}
+ 	}
+@@ -188,7 +189,7 @@ func (src *ServiceConfig) Clone() *ServiceConfig {
+ 			if v == nil {
+ 				dst.TCP[k] = nil
+ 			} else {
+-				dst.TCP[k] = new(*v)
++				dst.TCP[k] = ptr.To(*v)
+ 			}
+ 		}
+ 	}
+diff --git a/ipn/ipnlocal/local.go b/ipn/ipnlocal/local.go
+index aa5acabc2..18150d9ee 100644
+--- a/ipn/ipnlocal/local.go
++++ b/ipn/ipnlocal/local.go
+@@ -85,6 +85,7 @@
+ 	"tailscale.com/types/opt"
+ 	"tailscale.com/types/persist"
+ 	"tailscale.com/types/preftype"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/checkchange"
+ 	"tailscale.com/util/clientmetric"
+@@ -2100,7 +2101,7 @@ func (b *LocalBackend) setControlClientStatusLocked(c controlclient.Client, st c
+ 			b.logf("Failed to save new controlclient state: %v", err)
+ 		}
+ 
+-		b.sendToLocked(ipn.Notify{Prefs: new(prefs.View())}, allClients)
++		b.sendToLocked(ipn.Notify{Prefs: ptr.To(prefs.View())}, allClients)
+ 	}
+ 
+ 	// initTKALocked is dependent on CurrentProfile.ID, which is initialized
+@@ -2246,7 +2247,7 @@ func (b *LocalBackend) setControlClientStatusLocked(c controlclient.Client, st c
+ 		// Otherwise, it might briefly show the exit node as offline and display a warning,
+ 		// if the node wasn't online or wasn't advertising default routes in the previous netmap.
+ 		if b.refreshExitNodeLocked() {
+-			b.sendLocked(ipn.Notify{Prefs: new(b.pm.CurrentPrefs())})
++			b.sendLocked(ipn.Notify{Prefs: ptr.To(b.pm.CurrentPrefs())})
+ 		}
+ 	}
+ 	if st.URL != "" {
+@@ -2689,7 +2690,7 @@ func (b *LocalBackend) UpdateNetmapDelta(muts []netmap.NodeMutation) (handled bo
+ 		if notify == nil {
+ 			notify = &ipn.Notify{}
+ 		}
+-		notify.Prefs = new(b.pm.CurrentPrefs())
++		notify.Prefs = ptr.To(b.pm.CurrentPrefs())
+ 		needsAuthReconfig = true
+ 	}
+ 
+@@ -4120,13 +4121,13 @@ func (b *LocalBackend) buildInitialNotifyLocked(sb *ipnstate.StatusBuilder, sess
+ 	ini := &ipn.Notify{Version: version.Long()}
+ 	if mask&ipn.NotifyInitialState != 0 {
+ 		ini.SessionID = sess.sessionID
+-		ini.State = new(b.state)
++		ini.State = ptr.To(b.state)
+ 		if b.state == ipn.NeedsLogin && b.authURL != "" {
+-			ini.BrowseToURL = new(b.authURL)
++			ini.BrowseToURL = ptr.To(b.authURL)
+ 		}
+ 	}
+ 	if mask&ipn.NotifyInitialPrefs != 0 {
+-		ini.Prefs = new(b.sanitizedPrefsLocked())
++		ini.Prefs = ptr.To(b.sanitizedPrefsLocked())
+ 	}
+ 	if sb != nil {
+ 		b.updateStatusLocked(sb)
+@@ -4395,7 +4396,7 @@ func (b *LocalBackend) sendTo(n ipn.Notify, recipient notificationTarget) {
+ // back into LocalBackend from their notification callback.
+ func (b *LocalBackend) sendToLocked(n ipn.Notify, recipient notificationTarget) {
+ 	if n.Prefs != nil {
+-		n.Prefs = new(stripKeysFromPrefs(*n.Prefs))
++		n.Prefs = ptr.To(stripKeysFromPrefs(*n.Prefs))
+ 	}
+ 	if n.Version == "" {
+ 		n.Version = version.Long()
+@@ -5641,7 +5642,7 @@ func (b *LocalBackend) changeDisablesExitNodeLocked(prefs ipn.PrefsView, change
+ 
+ 	// First, apply the adjustments to a copy of the changes,
+ 	// e.g., clear AutoExitNode if ExitNodeID is set.
+-	tmpChange := new(*change)
++	tmpChange := ptr.To(*change)
+ 	tmpChange.Prefs = *change.Prefs.Clone()
+ 	b.adjustEditPrefsLocked(prefs, tmpChange)
+ 
+@@ -7621,7 +7622,7 @@ func (b *LocalBackend) RefreshExitNode() {
+ 	b.mu.Lock()
+ 	defer b.mu.Unlock()
+ 	if b.refreshExitNodeLocked() {
+-		b.sendLocked(ipn.Notify{Prefs: new(b.pm.CurrentPrefs())})
++		b.sendLocked(ipn.Notify{Prefs: ptr.To(b.pm.CurrentPrefs())})
+ 	}
+ }
+ 
+diff --git a/ipn/ipnlocal/node_backend.go b/ipn/ipnlocal/node_backend.go
+index f7a2537c3..c308a9764 100644
+--- a/ipn/ipnlocal/node_backend.go
++++ b/ipn/ipnlocal/node_backend.go
+@@ -30,6 +30,7 @@
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/mapx"
+ 	"tailscale.com/types/netmap"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/dnsname"
+ 	"tailscale.com/util/eventbus"
+@@ -649,7 +650,7 @@ func (nb *nodeBackend) netMapWithPeers() *netmap.NetworkMap {
+ 	if nb.netMap == nil {
+ 		return nil
+ 	}
+-	nm := new(*nb.netMap) // shallow clone
++	nm := ptr.To(*nb.netMap) // shallow clone
+ 	nm.Peers = slicesx.MapValues(nb.peers)
+ 	slices.SortFunc(nm.Peers, func(a, b tailcfg.NodeView) int {
+ 		return cmp.Compare(a.ID(), b.ID())
+diff --git a/ipn/ipnlocal/tailnet-lock.go b/ipn/ipnlocal/tailnet-lock.go
+index f3f35a690..e7d60a59f 100644
+--- a/ipn/ipnlocal/tailnet-lock.go
++++ b/ipn/ipnlocal/tailnet-lock.go
+@@ -37,6 +37,7 @@
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/netmap"
+ 	"tailscale.com/types/persist"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/tkatype"
+ 	"tailscale.com/util/httpbody"
+ 	"tailscale.com/util/mak"
+@@ -640,7 +641,7 @@ func (b *LocalBackend) TailnetLockStatus() *ipnstate.TailnetLockStatus {
+ 
+ 	var filtered []*ipnstate.TKAPeer
+ 	for _, fp := range b.tka.filtered {
+-		filtered = append(filtered, new(fp))
++		filtered = append(filtered, ptr.To(fp))
+ 	}
+ 
+ 	var visible []*ipnstate.TKAPeer
+diff --git a/ipn/ipnstate/ipnstate.go b/ipn/ipnstate/ipnstate.go
+index ab007bd5a..629d6f7bf 100644
+--- a/ipn/ipnstate/ipnstate.go
++++ b/ipn/ipnstate/ipnstate.go
+@@ -21,6 +21,7 @@
+ 	"tailscale.com/tailcfg/nodecap"
+ 	"tailscale.com/tka"
+ 	"tailscale.com/types/key"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/dnsname"
+ 	"tailscale.com/version"
+@@ -575,7 +576,7 @@ func (sb *StatusBuilder) AddPeer(peer key.NodePublic, st *PeerStatus) {
+ 		e.Expired = true
+ 	}
+ 	if t := st.KeyExpiry; t != nil {
+-		e.KeyExpiry = new(*t)
++		e.KeyExpiry = ptr.To(*t)
+ 	}
+ 	if v := st.CapMap; v != nil {
+ 		e.CapMap = v
+diff --git a/ipn/localapi/localapi.go b/ipn/localapi/localapi.go
+index fa7ea1832..e598df795 100644
+--- a/ipn/localapi/localapi.go
++++ b/ipn/localapi/localapi.go
+@@ -44,6 +44,7 @@
+ 	"tailscale.com/types/key"
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/logid"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/util/clientmetric"
+ 	"tailscale.com/util/def"
+ 	"tailscale.com/util/eventbus"
+@@ -873,8 +874,8 @@ func InUseOtherUserIPNStream(w http.ResponseWriter, r *http.Request, err error)
+ 	}
+ 	js, err := json.Marshal(&ipn.Notify{
+ 		Version:    version.Long(),
+-		State:      new(ipn.InUseOtherUser),
+-		ErrMessage: new(err.Error()),
++		State:      ptr.To(ipn.InUseOtherUser),
++		ErrMessage: ptr.To(err.Error()),
+ 	})
+ 	if err != nil {
+ 		return false
+diff --git a/ipn/prefs.go b/ipn/prefs.go
+index aea991209..e0a139192 100644
+--- a/ipn/prefs.go
++++ b/ipn/prefs.go
+@@ -466,7 +466,8 @@ func applyPrefsEdits(src, dst reflect.Value, mask map[string]reflect.Value) {
+ 
+ func maskFields(v reflect.Value) map[string]reflect.Value {
+ 	mask := make(map[string]reflect.Value)
+-	for sf, fv := range v.Fields() {
++	for i := 0; i < v.NumField(); i++ {
++		sf, fv := v.Type().Field(i), v.Field(i)
+ 		if !strings.HasSuffix(sf.Name, "Set") {
+ 			continue
+ 		}
+diff --git a/net/dns/manager_darwin.go b/net/dns/manager_darwin.go
+index a93a131f6..e3d4e6f76 100644
+--- a/net/dns/manager_darwin.go
++++ b/net/dns/manager_darwin.go
+@@ -102,7 +102,7 @@ func (c *darwinConfigurator) SetDNS(cfg OSConfig) error {
+ 			sbuf.WriteString(string(d.WithoutTrailingDot()))
+ 		}
+ 		sbuf.WriteString("\n")
+-		if err := root.WriteFile(searchFile, sbuf.Bytes(), 0644); err != nil {
++		if err := writeResolverFile(root, searchFile, sbuf.Bytes(), 0644); err != nil {
+ 			return err
+ 		}
+ 	}
+@@ -116,7 +116,7 @@ func (c *darwinConfigurator) SetDNS(cfg OSConfig) error {
+ 			return fmt.Errorf("invalid resolver domain %q: must not contain slashes or colons", fileBase)
+ 		}
+ 
+-		if err := root.WriteFile(fileBase, buf.Bytes(), 0644); err != nil {
++		if err := writeResolverFile(root, fileBase, buf.Bytes(), 0644); err != nil {
+ 			return err
+ 		}
+ 	}
+@@ -279,7 +279,7 @@ func (c *darwinConfigurator) removeResolverFiles(shouldDelete func(domain string
+ 		if !shouldDelete(name) {
+ 			continue
+ 		}
+-		contents, err := root.ReadFile(name)
++		contents, err := fs.ReadFile(root.FS(), name)
+ 		if err != nil {
+ 			if os.IsNotExist(err) { // race?
+ 				continue
+@@ -295,3 +295,17 @@ func (c *darwinConfigurator) removeResolverFiles(shouldDelete func(domain string
+ 	}
+ 	return nil
+ }
++
++// writeResolverFile keeps writes confined to the resolver directory on Go 1.24.
++func writeResolverFile(root *os.Root, name string, data []byte, mode fs.FileMode) error {
++	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
++	if err != nil {
++		return err
++	}
++	_, err = f.Write(data)
++	closeErr := f.Close()
++	if err != nil {
++		return err
++	}
++	return closeErr
++}
+diff --git a/net/dns/resolver/forwarder.go b/net/dns/resolver/forwarder.go
+index 83a87ccba..b13af3e6e 100644
+--- a/net/dns/resolver/forwarder.go
++++ b/net/dns/resolver/forwarder.go
+@@ -39,6 +39,7 @@
+ 	"tailscale.com/net/sockstats"
+ 	"tailscale.com/net/tsdial"
+ 	"tailscale.com/syncs"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/types/dnstype"
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/nettype"
+@@ -775,7 +776,7 @@ func (f *forwarder) send(ctx context.Context, fq *forwardQuery, rr resolverAndDe
+ 	firstUDP := func(ctx context.Context) ([]byte, error) {
+ 		resp, err := f.sendUDP(ctx, fq, rr)
+ 		if err != nil {
+-			if rcodeErr, ok := errors.AsType[rcodeResponseError](err); ok {
++			if rcodeErr, ok := go124compat.AsType[rcodeResponseError](err); ok {
+ 				// An upstream REFUSED or SERVFAIL is a complete answer.
+ 				// Return it as the race's result so the race doesn't wait
+ 				// on a TCP retry. send converts it back to an error.
+@@ -840,7 +841,7 @@ func (f *forwarder) send(ctx context.Context, fq *forwardQuery, rr resolverAndDe
+ 	}
+ 
+ 	// If we got a truncated UDP response, return that instead of an error.
+-	if trErr, ok := errors.AsType[truncatedResponseError](err); ok {
++	if trErr, ok := go124compat.AsType[truncatedResponseError](err); ok {
+ 		return &Response{Bs: trErr.res}, nil
+ 	}
+ 	return nil, err
+@@ -1499,7 +1500,7 @@ func (f *forwarder) forwardWithDestChan(ctx context.Context, query packet, respo
+ 	// returns heldErr without sending.
+ 	deliverHeldResponse := func() error {
+ 		var res *Response
+-		if rcodeErr, ok := errors.AsType[rcodeResponseError](heldErr); ok {
++		if rcodeErr, ok := go124compat.AsType[rcodeResponseError](heldErr); ok {
+ 			res = &Response{Bs: rcodeErr.res}
+ 		} else {
+ 			r, err := servfailResponse(query)
+@@ -1543,7 +1544,7 @@ func (f *forwarder) forwardWithDestChan(ctx context.Context, query packet, respo
+ 				return deliverHeldResponse()
+ 			}
+ 			// Hold this upstream's response in case nothing better arrives.
+-			if _, ok := errors.AsType[rcodeResponseError](err); ok && holdC == nil {
++			if _, ok := go124compat.AsType[rcodeResponseError](err); ok && holdC == nil {
+ 				timer := time.NewTimer(rcodeHoldDelay(resolvers, time.Since(raceStart)))
+ 				defer timer.Stop()
+ 				holdC = timer.C
+diff --git a/net/netcheck/netcheck.go b/net/netcheck/netcheck.go
+index 44cc55d72..b2037752f 100644
+--- a/net/netcheck/netcheck.go
++++ b/net/netcheck/netcheck.go
+@@ -39,6 +39,7 @@
+ 	"tailscale.com/net/stun"
+ 	"tailscale.com/syncs"
+ 	"tailscale.com/tailcfg"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/types/bools"
+ 	"tailscale.com/types/logger"
+ 	"tailscale.com/types/nettype"
+@@ -1018,7 +1019,7 @@ func (c *Client) GetReport(ctx context.Context, dm *tailcfg.DERPMap, opts *GetRe
+ 				// need to close the underlying Pinger after a timeout
+ 				// or when all ICMP probes are done, regardless of
+ 				// whether the HTTPS probes have finished.
+-				wg.Go(func() {
++				go124compat.Go(&wg, func() {
+ 					if err := c.measureAllICMPLatency(ctx, rs, need); err != nil {
+ 						c.logf("[v1] measureAllICMPLatency: %v", err)
+ 					}
+@@ -1113,7 +1114,7 @@ func (c *Client) runHTTPOnlyChecks(ctx context.Context, last *Report, rs *report
+ 		if len(rg.Nodes) == 0 {
+ 			continue
+ 		}
+-		wg.Go(func() {
++		go124compat.Go(&wg, func() {
+ 			node := rg.Nodes[0]
+ 			req, _ := http.NewRequestWithContext(ctx, "HEAD", "https://"+node.HostName+"/derp/probe", nil)
+ 			// One warm-up one to get HTTP connection set
+diff --git a/net/routemanager/routemanager.go b/net/routemanager/routemanager.go
+index 551d20fcf..005606d20 100644
+--- a/net/routemanager/routemanager.go
++++ b/net/routemanager/routemanager.go
+@@ -27,6 +27,7 @@
+ 	"tailscale.com/tailcfg"
+ 	"tailscale.com/types/key"
+ 	"tailscale.com/types/logger"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/views"
+ 	"tailscale.com/util/mak"
+ 	"tailscale.com/util/set"
+@@ -745,7 +746,7 @@ func (rm *RouteManager) applyUpsert(p peerView, dirty set.Set[netip.Prefix]) {
+ 	if !had || attrsChanged {
+ 		// Intern a fresh PeerRoute rather than mutating the old
+ 		// one, which published snapshots may still reference.
+-		rm.routes[p.ID] = new(p.routeAttrs())
++		rm.routes[p.ID] = ptr.To(p.routeAttrs())
+ 	}
+ 	if had && old.hasDataPlaneAttrs() {
+ 		rm.attrPeers.Add(-1)
+diff --git a/tailcfg/tailcfg_clone.go b/tailcfg/tailcfg_clone.go
+index 12272ae1f..926f5f173 100644
+--- a/tailcfg/tailcfg_clone.go
++++ b/tailcfg/tailcfg_clone.go
+@@ -14,6 +14,7 @@
+ 	"tailscale.com/types/dnstype"
+ 	"tailscale.com/types/key"
+ 	"tailscale.com/types/opt"
++	"tailscale.com/types/ptr"
+ 	"tailscale.com/types/structs"
+ 	"tailscale.com/types/tkatype"
+ )
+@@ -53,10 +54,10 @@ func (src *Node) Clone() *Node {
+ 	dst.Tags = append(src.Tags[:0:0], src.Tags...)
+ 	dst.PrimaryRoutes = append(src.PrimaryRoutes[:0:0], src.PrimaryRoutes...)
+ 	if dst.LastSeen != nil {
+-		dst.LastSeen = new(*src.LastSeen)
++		dst.LastSeen = ptr.To(*src.LastSeen)
+ 	}
+ 	if dst.Online != nil {
+-		dst.Online = new(*src.Online)
++		dst.Online = ptr.To(*src.Online)
+ 	}
+ 	dst.Capabilities = append(src.Capabilities[:0:0], src.Capabilities...)
+ 	if dst.CapMap != nil {
+@@ -66,10 +67,10 @@ func (src *Node) Clone() *Node {
+ 		}
+ 	}
+ 	if dst.SelfNodeV4MasqAddrForThisPeer != nil {
+-		dst.SelfNodeV4MasqAddrForThisPeer = new(*src.SelfNodeV4MasqAddrForThisPeer)
++		dst.SelfNodeV4MasqAddrForThisPeer = ptr.To(*src.SelfNodeV4MasqAddrForThisPeer)
+ 	}
+ 	if dst.SelfNodeV6MasqAddrForThisPeer != nil {
+-		dst.SelfNodeV6MasqAddrForThisPeer = new(*src.SelfNodeV6MasqAddrForThisPeer)
++		dst.SelfNodeV6MasqAddrForThisPeer = ptr.To(*src.SelfNodeV6MasqAddrForThisPeer)
+ 	}
+ 	if src.ExitNodeDNSResolvers != nil {
+ 		dst.ExitNodeDNSResolvers = make([]*dnstype.Resolver, len(src.ExitNodeDNSResolvers))
+@@ -140,10 +141,10 @@ func (src *Hostinfo) Clone() *Hostinfo {
+ 	dst.NetInfo = src.NetInfo.Clone()
+ 	dst.SSH_HostKeys = append(src.SSH_HostKeys[:0:0], src.SSH_HostKeys...)
+ 	if dst.Location != nil {
+-		dst.Location = new(*src.Location)
++		dst.Location = ptr.To(*src.Location)
+ 	}
+ 	if dst.TPM != nil {
+-		dst.TPM = new(*src.TPM)
++		dst.TPM = ptr.To(*src.TPM)
+ 	}
+ 	return dst
+ }
+@@ -344,7 +345,7 @@ func (src *RegisterResponseAuth) Clone() *RegisterResponseAuth {
+ 	dst := new(RegisterResponseAuth)
+ 	*dst = *src
+ 	if dst.Oauth2Token != nil {
+-		dst.Oauth2Token = new(*src.Oauth2Token)
++		dst.Oauth2Token = ptr.To(*src.Oauth2Token)
+ 	}
+ 	return dst
+ }
+@@ -368,7 +369,7 @@ func (src *RegisterRequest) Clone() *RegisterRequest {
+ 	dst.Hostinfo = src.Hostinfo.Clone()
+ 	dst.NodeKeySignature = append(src.NodeKeySignature[:0:0], src.NodeKeySignature...)
+ 	if dst.Timestamp != nil {
+-		dst.Timestamp = new(*src.Timestamp)
++		dst.Timestamp = ptr.To(*src.Timestamp)
+ 	}
+ 	dst.DeviceCert = append(src.DeviceCert[:0:0], src.DeviceCert...)
+ 	dst.Signature = append(src.Signature[:0:0], src.Signature...)
+@@ -426,7 +427,7 @@ func (src *DERPRegion) Clone() *DERPRegion {
+ 			if src.Nodes[i] == nil {
+ 				dst.Nodes[i] = nil
+ 			} else {
+-				dst.Nodes[i] = new(*src.Nodes[i])
++				dst.Nodes[i] = ptr.To(*src.Nodes[i])
+ 			}
+ 		}
+ 	}
+@@ -510,7 +511,7 @@ func (src *SSHRule) Clone() *SSHRule {
+ 	dst := new(SSHRule)
+ 	*dst = *src
+ 	if dst.RuleExpires != nil {
+-		dst.RuleExpires = new(*src.RuleExpires)
++		dst.RuleExpires = ptr.To(*src.RuleExpires)
+ 	}
+ 	if src.Principals != nil {
+ 		dst.Principals = make([]*SSHPrincipal, len(src.Principals))
+@@ -547,7 +548,7 @@ func (src *SSHAction) Clone() *SSHAction {
+ 	*dst = *src
+ 	dst.Recorders = append(src.Recorders[:0:0], src.Recorders...)
+ 	if dst.OnRecordingFailure != nil {
+-		dst.OnRecordingFailure = new(*src.OnRecordingFailure)
++		dst.OnRecordingFailure = ptr.To(*src.OnRecordingFailure)
+ 	}
+ 	return dst
+ }
+diff --git a/types/key/hardware_attestation.go b/types/key/hardware_attestation.go
+index 5ca7e936b..bf01696d0 100644
+--- a/types/key/hardware_attestation.go
++++ b/types/key/hardware_attestation.go
+@@ -47,10 +47,11 @@ func HardwareAttestationPublicFromPlatformKey(k HardwareAttestationKey) Hardware
+ 	if !ok {
+ 		panic("hardware attestation key is not ECDSA")
+ 	}
+-	bytes, err := ecdsaPub.Bytes()
++	ecdhPub, err := ecdsaPub.ECDH()
+ 	if err != nil {
+ 		panic(err)
+ 	}
++	bytes := ecdhPub.Bytes()
+ 	if len(bytes) != pubkeyLength {
+ 		panic("hardware attestation key is not uncompressed ECDSA P-256")
+ 	}
+@@ -114,7 +115,7 @@ func (k *HardwareAttestationPublic) UnmarshalText(b []byte) error {
+ 		return err
+ 	}
+ 
+-	_, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), kb)
++	_, err := parseP256PublicKey(kb)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -126,9 +127,18 @@ func (k HardwareAttestationPublic) AppendText(dst []byte) ([]byte, error) {
+ 	return appendHexKey(dst, hardwareAttestPublicHexPrefix, k.k[:]), nil
+ }
+ 
++func parseP256PublicKey(b []byte) (*ecdsa.PublicKey, error) {
++	curve := elliptic.P256()
++	x, y := elliptic.Unmarshal(curve, b)
++	if x == nil {
++		return nil, fmt.Errorf("invalid uncompressed P-256 public key")
++	}
++	return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}, nil
++}
++
+ // Verifier returns the ECDSA public key for verifying signatures made by k.
+ func (k HardwareAttestationPublic) Verifier() *ecdsa.PublicKey {
+-	pk, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), k.k[:])
++	pk, err := parseP256PublicKey(k.k[:])
+ 	if err != nil {
+ 		panic(err)
+ 	}
+diff --git a/types/lazy/deferred.go b/types/lazy/deferred.go
+index 6e96f61e7..582090ab9 100644
+--- a/types/lazy/deferred.go
++++ b/types/lazy/deferred.go
+@@ -6,6 +6,8 @@
+ import (
+ 	"sync"
+ 	"sync/atomic"
++
++	"tailscale.com/types/ptr"
+ )
+ 
+ // DeferredInit allows one or more funcs to be deferred
+@@ -89,7 +91,7 @@ func (d *DeferredInit) doSlow() (err *error) {
+ 	}()
+ 	for _, f := range d.funcs {
+ 		if err := f(); err != nil {
+-			return new(err)
++			return ptr.To(err)
+ 		}
+ 	}
+ 	return nilErrPtr
+diff --git a/types/lazy/lazy.go b/types/lazy/lazy.go
+index a24139fe1..da83a84d9 100644
+--- a/types/lazy/lazy.go
++++ b/types/lazy/lazy.go
+@@ -7,11 +7,13 @@
+ import (
+ 	"sync"
+ 	"sync/atomic"
++
++	"tailscale.com/types/ptr"
+ )
+ 
+ // nilErrPtr is a sentinel *error value for SyncValue.err to signal
+ // that SyncValue.v is valid.
+-var nilErrPtr = new(error(nil))
++var nilErrPtr = ptr.To(error(nil))
+ 
+ // SyncValue is a lazily computed value.
+ //
+@@ -78,7 +80,7 @@ func (z *SyncValue[T]) GetErr(fill func() (T, error)) (T, error) {
+ 
+ 		// Update z.err after z.v; see field docs.
+ 		if err != nil {
+-			z.err.Store(new(err))
++			z.err.Store(ptr.To(err))
+ 		} else {
+ 			z.err.Store(nilErrPtr)
+ 		}
+@@ -143,7 +145,7 @@ func (z *SyncValue[T]) SetForTest(tb testing_TB, val T, err error) {
+ 
+ 	z.v = val
+ 	if err != nil {
+-		z.err.Store(new(err))
++		z.err.Store(ptr.To(err))
+ 	} else {
+ 		z.err.Store(nilErrPtr)
+ 	}
+diff --git a/types/netmap/nodemut.go b/types/netmap/nodemut.go
+index 17f4b3cb3..ce8760fe3 100644
+--- a/types/netmap/nodemut.go
++++ b/types/netmap/nodemut.go
+@@ -12,6 +12,7 @@
+ 	"time"
+ 
+ 	"tailscale.com/tailcfg"
++	"tailscale.com/types/ptr"
+ )
+ 
+ // NodeMutation is the common interface for types that describe
+@@ -54,7 +55,7 @@ type NodeMutationOnline struct {
+ }
+ 
+ func (m NodeMutationOnline) Apply(n *tailcfg.Node) {
+-	n.Online = new(m.Online)
++	n.Online = ptr.To(m.Online)
+ }
+ 
+ // NodeMutationLastSeen is a NodeMutation that says a node's LastSeen
+@@ -65,7 +66,7 @@ type NodeMutationLastSeen struct {
+ }
+ 
+ func (m NodeMutationLastSeen) Apply(n *tailcfg.Node) {
+-	n.LastSeen = new(m.LastSeen)
++	n.LastSeen = ptr.To(m.LastSeen)
+ }
+ 
+ // NodeMutationUpsert is a NodeMutation that says a peer's full Node value
+@@ -99,7 +100,8 @@ func MakeNodeMutationRemove(nodeID tailcfg.NodeID) NodeMutationRemove {
+ var peerChangeFields = sync.OnceValue(func() []reflect.StructField {
+ 	var fields []reflect.StructField
+ 	rt := reflect.TypeFor[tailcfg.PeerChange]()
+-	for field := range rt.Fields() {
++	for i := 0; i < rt.NumField(); i++ {
++		field := rt.Field(i)
+ 		fields = append(fields, field)
+ 	}
+ 	return fields
+diff --git a/types/ptr/ptr.go b/types/ptr/ptr.go
+index ba2b9e585..da42d391f 100644
+--- a/types/ptr/ptr.go
++++ b/types/ptr/ptr.go
+@@ -15,5 +15,5 @@
+ //
+ //go:fix inline
+ func To[T any](v T) *T {
+-	return new(v)
++	return &v
+ }
+diff --git a/types/views/views.go b/types/views/views.go
+index fe70e227f..9fc32fc6f 100644
+--- a/types/views/views.go
++++ b/types/views/views.go
+@@ -19,6 +19,8 @@
+ 	jsonv2 "github.com/go-json-experiment/json"
+ 	"github.com/go-json-experiment/json/jsontext"
+ 	"go4.org/mem"
++
++	"tailscale.com/types/ptr"
+ )
+ 
+ // ByteSlice is a read-only accessor for types that are backed by a []byte.
+@@ -900,7 +902,7 @@ func (p ValuePointer[T]) Clone() *T {
+ 	if p.ж == nil {
+ 		return nil
+ 	}
+-	return new(*p.ж)
++	return ptr.To(*p.ж)
+ }
+ 
+ // String implements [fmt.Stringer].
+@@ -968,7 +970,8 @@ func containsPointers(typ reflect.Type) bool {
+ 		if isWellKnownImmutableStruct(typ) {
+ 			return false
+ 		}
+-		for field := range typ.Fields() {
++		for i := 0; i < typ.NumField(); i++ {
++			field := typ.Field(i)
+ 			if containsPointers(field.Type) {
+ 				return true
+ 			}
+diff --git a/util/osuser/user.go b/util/osuser/user.go
+index fccaae44e..9c423d31b 100644
+--- a/util/osuser/user.go
++++ b/util/osuser/user.go
+@@ -20,6 +20,7 @@
+ 	"unicode"
+ 	"unicode/utf8"
+ 
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/version/distro"
+ )
+ 
+@@ -192,7 +193,7 @@ func getentFallback(name string, std lookupStd, getentErr error) (*user.User, st
+ 	}
+ 	// If getent is unavailable on this system, os/user is authoritative.
+ 	// Otherwise only exit 2 means the requested key was not found.
+-	exit, _ := errors.AsType[*exec.ExitError](getentErr)
++	exit, _ := go124compat.AsType[*exec.ExitError](getentErr)
+ 	if errors.Is(getentErr, exec.ErrNotFound) || (exit != nil && exit.ExitCode() == 2) {
+ 		return nil, "", err
+ 	}
+diff --git a/util/vizerror/vizerror.go b/util/vizerror/vizerror.go
+index e0abe8f97..da7bf3909 100644
+--- a/util/vizerror/vizerror.go
++++ b/util/vizerror/vizerror.go
+@@ -8,6 +8,8 @@
+ import (
+ 	"errors"
+ 	"fmt"
++
++	"tailscale.com/tool/bigsur/go124compat"
+ )
+ 
+ // Error is an error that is safe to display to end users.
+@@ -77,5 +79,5 @@ func WrapWithMessage(wrapped error, publicMsg string) error {
+ 
+ // As returns the first vizerror.Error in err's chain.
+ func As(err error) (e Error, ok bool) {
+-	return errors.AsType[Error](err)
++	return go124compat.AsType[Error](err)
+ }
+diff --git a/wgengine/magicsock/magicsock.go b/wgengine/magicsock/magicsock.go
+index b13f37d36..330f154c6 100644
+--- a/wgengine/magicsock/magicsock.go
++++ b/wgengine/magicsock/magicsock.go
+@@ -52,6 +52,7 @@
+ 	"tailscale.com/tailcfg"
+ 	"tailscale.com/tailcfg/nodecap"
+ 	"tailscale.com/tailcfg/peercap"
++	"tailscale.com/tool/bigsur/go124compat"
+ 	"tailscale.com/tsconst"
+ 	"tailscale.com/tstime"
+ 	"tailscale.com/tstime/mono"
+@@ -1614,7 +1615,7 @@ func (c *Conn) sendUDPBatch(flow int, addr epAddr, buffs [][]byte, offset int) (
+ 		err = c.pconn4.WriteWireGuardBatchTo(flow, buffs, addr, offset)
+ 	}
+ 	if err != nil {
+-		if errGSO, ok := errors.AsType[neterror.ErrUDPGSODisabled](err); ok {
++		if errGSO, ok := go124compat.AsType[neterror.ErrUDPGSODisabled](err); ok {
+ 			c.logf("magicsock: %s", errGSO.Error())
+ 			err = errGSO.RetryErr
+ 		} else {
